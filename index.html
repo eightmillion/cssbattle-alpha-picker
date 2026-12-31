@@ -1,0 +1,59 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Alpha • CSS color picker</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#12141a;color:#f6f5fa;font:15px system-ui}main{max-width:720px;margin:auto;padding:5vh 16px}h1{font-size:38px;letter-spacing:-2px;margin:0}h1 span{color:#beaaff}p,small,label{color:#b6bac8;line-height:1.5}p{margin:6px 0 24px}section,header,article{display:flex;gap:12px;align-items:center}label,article div{flex:1;min-width:0}label div{display:flex;align-items:center;background:#222530;border-radius:10px;padding:8px;margin-top:6px}input,button,b,output{font: bold 16px monospace;color:inherit;border:none;background:none}input{width:100%;min-width:0;text-transform:uppercase;color:white}input[type=color]{width:44px;height:36px;cursor:pointer;flex:none}article{gap:0;overflow:hidden;border-radius:14px;margin:22px 0 12px}article div{height:155px;padding:16px;display:grid;align-content:end;gap:4px}header{justify-content:space-between;margin-bottom:24px}button{cursor:pointer;background:#c7b6ff;color:#19162a;border-radius:8px;padding:11px}button:hover{filter:brightness(1.15)}table{width:100%;border-collapse:collapse;text-align:left;font:14px monospace}td,th{padding:9px 4px;border-bottom:1px solid #303440}th{color:#adb2c2;font:13px system-ui}td button{background:#292d3a;color:white;padding:7px;font-size:14px}i{display:inline-block;width:18px;height:18px;border-radius:5px;vertical-align:middle;margin-right:7px}small{display:block;margin:18px 0}#msg{font-size:14px;color:#c7b6ff}@media(max-width:480px){td,th{font-size:12px}i{display:none}button{font-size:14px}article div{height:120px}#msg{max-width:50%}}
+#tray{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#282439;padding:12px;border-radius:12px;width:min(94%,430px);box-shadow:0 4px 30px #0008}#tray input{width:85px;background:#12141a;padding:8px;text-transform:none;user-select:text}#tray button{float:right;padding:7px}main{padding-bottom:130px}</style>
+<main><h1><span>α</span> Alpha picker</h1><p>Find the shortest CSS hex match over a solid background.</p>
+<section><label>Target<div><input type=color value="#dce8f2" aria-label="Target picker"><input value="#DCE8F2" spellcheck=false aria-label="Target hex"></div></label>
+<label>Background<div><input type=color value="#ffffff" aria-label="Background picker"><input value="#FFFFFF" spellcheck=false aria-label="Background hex"></div></label></section>
+<article><div id="left"></div><div id="right"></div></article>
+<header><output id="msg"></output><button id="best">Copy</button></header>
+<table><thead><tr><th>CSS · copy</th><th>Alpha</th><th>Result</th><th>Δ R G B</th></tr></thead><tbody></tbody></table>
+<small>Ranked by squared RGB error, then length. Each row shows the closest color at one opacity. Δ is result minus target. Values come from this browser’s Canvas renderer. CSS compositing can round differently.</small></main><aside id="tray" hidden><button aria-label="Dismiss" onclick="this.parentNode.hidden=true">×</button><input readonly aria-label="CSS color to copy" onclick="this.select()"> <span role="status"></span></aside>
+<script>
+const $=s=>document.querySelector(s),c=document.createElement('canvas')
+c.width=c.height=256
+const ctx=c.getContext('2d',{willReadFrequently:true}),hex=n=>n.toString(16).padStart(2,'0'),rgb=h=>h.slice(1).match(/../g).map(x=>parseInt(x,16))
+const codes=Array.from({length:65536},(_,n)=>'#'+n.toString(16).padStart(4,'0'))
+codes.forEach((v,n)=>{ctx.fillStyle=v;ctx.fillRect(n%256,n>>8,1,1)})
+const layer=ctx.getImageData(0,0,256,256)
+function show(el,name,h){let [r,g,b]=rgb(h);el.style.background=h;el.style.color=r*.3+g*.59+b*.11>145?'#111':'white';el.innerHTML=name+'<b>'+h.toUpperCase()+'</b>'}
+let attempt=0
+async function copy(btn,h){
+ const id=++attempt,tray=$('#tray'),field=$('#tray input'),status=$('#tray span')
+ tray.hidden=false
+ field.value=h
+ field.focus({preventScroll:true})
+ field.select()
+ status.textContent='Press Ctrl+C / ⌘C or long-press to copy'
+ let ok=false
+ try{ok=document.execCommand('copy')}catch{}
+ if(!ok)try{await navigator.clipboard.writeText(h);ok=true}catch{}
+ if(id===attempt&&ok){
+  status.textContent='Copied'
+  setTimeout(()=>{if(id===attempt)tray.hidden=true},1300)
+ }
+}
+const [a,t,b,u]=document.querySelectorAll('input')
+function draw(){
+let target=rgb(a.value)
+ctx.putImageData(layer,0,0);ctx.globalCompositeOperation='destination-over';ctx.fillStyle=b.value;ctx.fillRect(0,0,256,256)
+let data=ctx.getImageData(0,0,256,256).data,rows=[]
+for(let n=0;n<65536;n++){
+let j=n*4,k=n%16,r=data[j]-target[0],g=data[j+1]-target[1],z=data[j+2]-target[2],e=r*r+g*g+z*z
+if(!rows[k]||e<rows[k].e)rows[k]={e,k,h:k===15?codes[n].slice(0,4):codes[n],d:[r,g,z],out:'#'+[...data.slice(j,j+3)].map(hex).join('')}
+}
+rows.sort((x,y)=>x.e-y.e||x.h.length-y.h.length||y.k-x.k)
+let w=rows[0]
+show($('#left'),'Target',a.value);show($('#right'),'Closest',w.out)
+$('#msg').value=(w.e?'Approximate':'Exact')+' · '+(7-w.h.length)+' chars saved'
+$('#best').hidden=false;$('#best').textContent='Copy '+w.h;$('#best').onclick=e=>copy(e.currentTarget,w.h)
+$('tbody').innerHTML=rows.map(x=>'<tr><td><button>'+x.h+'</button></td><td>'+ +(x.k*100/15).toFixed(1)+'%</td><td><i style="background:'+x.out+'"></i>'+x.out+'</td><td>'+x.d.map(v=>v>0?'+'+v:v).join(' ')+'</td></tr>').join('')
+document.querySelectorAll('td button').forEach((el,i)=>el.onclick=()=>copy(el,rows[i].h))
+}
+for(let [picker,field] of [[a,t],[b,u]]){
+picker.oninput=()=>{field.value=picker.value;field.oninput()}
+field.oninput=()=>{attempt++;$("#tray").hidden=true;for(let [p,f] of [[a,t],[b,u]]){let s=f.value.trim().replace(/^#/,'');if(!/^([a-f0-9]{3}|[a-f0-9]{6})$/i.test(s)){$('#msg').value='Enter 3 or 6 hex digits';$('#best').hidden=true;$('tbody').innerHTML='';return}p.value='#'+(s.length===3?s.replace(/./g,'$&$&'):s)}draw()}
+field.onfocus=()=>field.select()
+}
+draw()
+</script>
